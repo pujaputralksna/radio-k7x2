@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Gelombang · Radio Indonesia</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Dengarkan radio online Indonesia: cari per kota, genre, dan simpan favorit.">
+  <meta name="theme-color" content="#FBF5EC" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#17130F" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Gelombang">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/jakarta.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="arcs" viewBox="0 0 100 100">
+        <g fill="none" stroke="#F5B700" stroke-width="4.5" stroke-linecap="round">
+          <path d="M100,85.5 A14.5,14.5 0 0,0 85.5,100"/>
+          <path d="M100,71 A29,29 0 0,0 71,100"/>
+          <path d="M100,56.5 A43.5,43.5 0 0,0 56.5,100"/>
+        </g>
+      </symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></symbol>
+      <symbol id="i-heart-o" viewBox="0 0 24 24"><path d="M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
+      <symbol id="i-theme" viewBox="0 0 24 24"><path d="M20 15.31L23.31 12 20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69zM12 18V6c3.31 0 6 2.69 6 6s-2.69 6-6 6z"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+      <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 2l-4 4h3v9h2V6h3l-4-4zm-7 9v11h14V11h-3v2h1v7H7v-7h1v-2H5z"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="top">
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+      <g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
+        <path d="M15.5 21.8a5.4 5.4 0 0 1 9 0M12.2 19.4a9.4 9.4 0 0 1 15.6 0M9 17a13.4 13.4 0 0 1 22 0"/>
+      </g>
+      <circle cx="20" cy="24.8" r="3" fill="#F5B700"/>
+    </svg>
+    <div class="brand">
+      <h1>Gelombang</h1>
+      <p id="tagline">Radio Indonesia di iPhone dan Android</p>
+    </div>
+    <button id="theme" class="icon-btn" type="button" aria-label="Tema: ikuti sistem. Ketuk untuk mengganti">
+      <svg aria-hidden="true"><use href="#i-theme"/></svg>
+    </button>
+  </header>
+
+  <aside id="install" class="install" hidden>
+    <p>
+      <strong>Pasang di iPhone:</strong> ketuk
+      <svg class="inline-ic" aria-label="Bagikan" role="img"><use href="#i-share"/></svg>
+      di Safari, lalu pilih <strong>Tambah ke Layar Utama</strong>.
+    </p>
+    <button id="install-close" class="icon-btn" type="button" aria-label="Tutup petunjuk pemasangan">
+      <svg aria-hidden="true"><use href="#i-close"/></svg>
+    </button>
+  </aside>
+
+  <main id="main">
+    <div class="search">
+      <label for="q">Cari stasiun, kota, atau genre</label>
+      <div class="search-box">
+        <input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="mis. dangdut, Surabaya, Prambors">
+        <button id="q-clear" class="icon-btn" type="button" aria-label="Hapus pencarian" hidden>
+          <svg aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="chips wrap" role="group" aria-label="Filter cepat">
+      <button type="button" class="chip" id="f-fav" aria-pressed="false">
+        <svg aria-hidden="true"><use href="#i-heart"/></svg>Favorit
+      </button>
+      <button type="button" class="chip" id="f-saver" aria-pressed="false">Hemat kuota ≤64 kbps</button>
+      <button type="button" class="chip chip-reset" id="f-reset" hidden>
+        <svg aria-hidden="true"><use href="#i-close"/></svg>Reset filter
+      </button>
+    </div>
+    <p class="row-label" id="lbl-region">Wilayah</p>
+    <div class="chips scroll" id="regions" role="group" aria-labelledby="lbl-region"></div>
+    <p class="row-label" id="lbl-genre">Genre</p>
+    <div class="chips scroll" id="genres" role="group" aria-labelledby="lbl-genre"></div>
+
+    <section id="recents" class="recents" hidden aria-labelledby="recents-title">
+      <h2 id="recents-title">Lanjut dengar</h2>
+      <div class="carousel" id="carousel"></div>
+    </section>
+
+    <section aria-labelledby="list-title">
+      <div class="list-head">
+        <h2 id="list-title">Paling banyak didengar</h2>
+        <span id="list-count" aria-live="polite"></span>
+      </div>
+      <div id="status" aria-live="polite"></div>
+      <ul id="list" class="list"></ul>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <h2>Di mobil</h2>
+    <p>
+      Putar stasiun di iPhone lalu sambungkan ke mobil lewat CarPlay atau Bluetooth: suara keluar di speaker mobil,
+      dan tombol putar, jeda, serta lagu berikutnya di setir atau di layar <em>Now Playing</em> mengendalikan Gelombang.
+      Daftar stasiun hanya bisa dibuka di iPhone, karena Apple tidak mengizinkan aplikasi web tampil di menu CarPlay.
+    </p>
+    <p class="small">
+      Daftar stasiun dari direktori komunitas <a href="https://www.radio-browser.info" target="_blank" rel="noopener">radio-browser.info</a>.
+      Hanya stasiun dengan stream aman (https) yang ditampilkan.
+    </p>
+  </footer>
+
+  <section id="player" class="player" aria-label="Sedang diputar" hidden>
+    <div class="player-top">
+      <span class="art" id="p-art"></span>
+      <div class="p-text">
+        <p class="p-title" id="p-title"></p>
+        <p class="p-sub" id="p-sub"></p>
+      </div>
+      <button id="p-fav" class="icon-btn" type="button" aria-label="Simpan ke favorit">
+        <svg aria-hidden="true"><use href="#i-heart-o"/></svg>
+      </button>
+    </div>
+    <div class="player-bottom">
+      <span class="live"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span><span id="p-state">Dijeda</span></span>
+      <button id="p-prev" class="icon-btn" type="button" aria-label="Stasiun sebelumnya"><svg aria-hidden="true"><use href="#i-prev"/></svg></button>
+      <button id="p-play" class="play-btn" type="button" aria-label="Putar"><svg aria-hidden="true"><use href="#i-play"/></svg></button>
+      <button id="p-next" class="icon-btn" type="button" aria-label="Stasiun berikutnya"><svg aria-hidden="true"><use href="#i-next"/></svg></button>
+    </div>
+  </section>
+
+  <audio id="audio" preload="none"></audio>
+</body>
+</html>
