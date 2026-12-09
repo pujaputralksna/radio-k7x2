@@ -1,7 +1,7 @@
 /* Puncak Nusantara offline cache. The whole game is one HTML file, so caching it is enough to play without signal.
    Stale-while-revalidate: open instantly from cache, fetch the newer copy in the background for next time.
    This origin also hosts the Gelombang radio, so only caches named puncak-* are ever touched here. */
-const CACHE = "puncak-d7e372fc9d";
+const CACHE = "puncak-6f5ab3a913";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {

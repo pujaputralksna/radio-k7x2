@@ -1966,7 +1966,7 @@ function clearRapor(){
 }
 
 /* ---------- share: a result card drawn on canvas, plus a plain text line for WhatsApp ---------- */
-var shareFile=null,shareURL=null;
+var shareFile=null,shareURL=null,shareBlob=null;
 var INK={paper:"#D5E7EC",card:"#FFFDF8",ink:"#10232C",muted:"#36505C",rule:"#CDBFA5",sogan:"#6E4019",merah:"#B3261E",merahT:"#A3201A",nila:"#22416B",ok:"#1F6E43",wash:"#F1E9DA"};
 function rrect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
 function wrapText(g,text,x,y,maxW,lh){
@@ -2043,7 +2043,7 @@ function prepareShare(kind){
   shareFile=null;if(shareURL){try{URL.revokeObjectURL(shareURL);}catch(e){}shareURL=null;}
   var go=function(){
     try{var c=kind==="exam"?drawExam():drawGame();
-      c.toBlob(function(bl){if(!bl)return;shareURL=URL.createObjectURL(bl);try{shareFile=new File([bl],"puncak-nusantara.png",{type:"image/png"});}catch(e){shareFile=null;}},"image/png");
+      c.toBlob(function(bl){if(!bl)return;shareBlob=bl;shareURL=URL.createObjectURL(bl);try{shareFile=new File([bl],"puncak-nusantara.png",{type:"image/png"});}catch(e){shareFile=null;}},"image/png");
     }catch(e){}
   };
   if(document.fonts&&document.fonts.load)document.fonts.load('800 40px Jakarta').then(go,go);else go();
@@ -2066,9 +2066,22 @@ function shareNow(text){
   }catch(e){}
   wa();
 }
+/* inside the Claude artifact viewer a plain download link does nothing; the downloads capability saves instead.
+   Outside it (the installed web app) window.claude is absent and the normal link stays. */
+var dlNS=null,inViewer=!!(window.claude&&window.claude.use);
+if(inViewer){window.claude.use("downloads").then(function(d){dlNS=d;}).catch(function(){});}
+function saveImage(e){
+  if(!inViewer)return;
+  e.preventDefault();
+  if(!dlNS||!shareBlob){announce("Unduhan tidak tersedia di sini. Tekan lama gambarnya untuk menyimpan.");return;}
+  dlNS.save({filename:"puncak-nusantara.png",data:shareBlob}).then(function(){announce("Gambar disimpan.");},function(err){
+    var c=err&&err.code;if(c==="declined"||c==="rate_limited")return;
+    $("imgDl").hidden=true;announce("Unduhan tidak tersedia di sini. Tekan lama gambarnya untuk menyimpan.");
+  });
+}
 function showImage(){
   if(!shareURL){prepareShare($("end").hidden?"exam":"game");setTimeout(function(){if(shareURL)showImage();},400);return;}
-  $("imgOut").src=shareURL;$("imgOut").alt=$("end").hidden?"Gambar hasil latihan ujian":"Gambar cek hadiah "+rp(S.result.prize)+" untuk "+playerName();$("imgDl").href=shareURL;
+  $("imgOut").src=shareURL;$("imgOut").alt=$("end").hidden?"Gambar hasil latihan ujian":"Gambar cek hadiah "+rp(S.result.prize)+" untuk "+playerName();$("imgDl").href=shareURL;$("imgDl").hidden=inViewer&&!dlNS;
   openDlg("imgDlg");
 }
 
@@ -2195,6 +2208,7 @@ $("againBtn").addEventListener("click",function(){if($("ffOn").checked)startFF()
 $("homeBtn").addEventListener("click",function(){renderStats();show("start");$("pName").focus();});
 $("shareBtn").addEventListener("click",function(){shareNow(gameText());});
 $("imgBtn").addEventListener("click",showImage);
+$("imgDl").addEventListener("click",saveImage);
 $("raporBtn").addEventListener("click",openRapor);
 $("raporBtn2").addEventListener("click",openRapor);
 $("raporClear").addEventListener("click",clearRapor);
