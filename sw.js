@@ -1,4 +1,5 @@
-/* Caches the app shell so Gelombang opens without signal. Station lists live in localStorage;
+/* Caches the app shell so Gelombang opens without signal. Only gelombang-* caches are cleared: this origin also hosts Puncak Nusantara.
+   Station lists live in localStorage;
    audio streams and the radio-browser API always go to the network. */
 const CACHE = "gelombang-v2";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest",
@@ -9,7 +10,7 @@ self.addEventListener("install", (e) => {
 });
 self.addEventListener("activate", (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith("gelombang-") && k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener("fetch", (e) => {
