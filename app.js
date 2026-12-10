@@ -221,6 +221,24 @@ function renderChips() {
       onclick: () => { state.filters.genre = f.genre === k ? null : k; render(); } }, l)));
   $("lbl-region").hidden = regionRow.hidden = !regionRow.children.length;
   $("lbl-genre").hidden = genreRow.hidden = !genreRow.children.length;
+  requestAnimationFrame(() => { edges(regionRow); edges(genreRow); });
+}
+
+/* Side-scrolling rows: mark which edges still hide content, so the CSS fade shows there is more to swipe. */
+function edges(row) {
+  const max = row.scrollWidth - row.clientWidth;
+  row.classList.toggle("more-l", max > 2 && row.scrollLeft > 2);
+  row.classList.toggle("more-r", max > 2 && row.scrollLeft < max - 2);
+}
+function sideScroll(row) {
+  row.addEventListener("scroll", () => edges(row), { passive: true });
+  // A mouse wheel scrolls vertically; turn it sideways while the pointer is over a row that can still move.
+  row.addEventListener("wheel", (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    const max = row.scrollWidth - row.clientWidth;
+    if (max <= 0 || (e.deltaY < 0 && row.scrollLeft <= 0) || (e.deltaY > 0 && row.scrollLeft >= max)) return;
+    e.preventDefault(); row.scrollLeft += e.deltaY;
+  }, { passive: false });
 }
 
 function renderRecents() {
@@ -235,6 +253,7 @@ function renderRecents() {
     return el("button", { type: "button", class: "card", "aria-label": `Putar ${s.name}`, onclick: () => play(s, list) },
       a, el("span", { class: "card-name", "aria-hidden": "true" }, s.name));
   }));
+  requestAnimationFrame(() => edges($("carousel")));
 }
 
 function renderList() {
@@ -483,6 +502,9 @@ function init() {
   const standalone = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
   $("install").hidden = !(ios && !standalone && !store.get("installHidden", false));
   $("install-close").addEventListener("click", () => { store.set("installHidden", true); $("install").hidden = true; });
+
+  ["regions", "genres", "carousel"].forEach((id) => sideScroll($(id)));
+  window.addEventListener("resize", () => ["regions", "genres", "carousel"].forEach((id) => edges($(id))));
 
   window.addEventListener("online", () => { if (state.catalog.kind === "failed" || state.fromCache) loadCatalog(); });
 

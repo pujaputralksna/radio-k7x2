@@ -113,6 +113,18 @@ h1 { font-size: 34px; line-height: 1.05; font-weight: 800; letter-spacing: -.5px
 .chips.wrap { flex-wrap: wrap; }
 .chips.scroll { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .chips.scroll::-webkit-scrollbar { display: none; }
+/* Touch: rows swipe sideways; a fade on the edge that still has chips says there is more to swipe. */
+.chips.scroll.more-r, .carousel.more-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
+.chips.scroll.more-l, .carousel.more-l { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent); }
+.chips.scroll.more-l.more-r, .carousel.more-l.more-r { -webkit-mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+/* Mouse: a hidden scrollbar cannot be dragged, so chips wrap onto more lines and every choice is visible. */
+@media (hover: hover) and (pointer: fine) {
+  .chips.scroll { flex-wrap: wrap; overflow-x: visible; }
+  .chips.scroll.more-l, .chips.scroll.more-r { -webkit-mask-image: none; mask-image: none; }
+  .carousel { scrollbar-width: thin; padding-bottom: 10px; }
+  .carousel::-webkit-scrollbar { display: block; height: 8px; }
+  .carousel::-webkit-scrollbar-thumb { background: var(--outline); border-radius: 4px; }
+}
 .chip {
   flex: none; min-height: 44px; padding: 0 16px;
   display: inline-flex; align-items: center; gap: 6px;

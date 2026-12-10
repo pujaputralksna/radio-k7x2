@@ -1,7 +1,7 @@
 /* Caches the app shell so Gelombang opens without signal. Only gelombang-* caches are cleared: this origin also hosts Puncak Nusantara.
    Station lists live in localStorage;
    audio streams and the radio-browser API always go to the network. */
-const CACHE = "gelombang-v2";
+const CACHE = "gelombang-v3";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "manifest.webmanifest",
   "fonts/jakarta.woff2", "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
