@@ -11,6 +11,8 @@ const MIRRORS = [
 const QUERY = "/json/stations/search?countrycode=ID&hidebroken=true&order=clickcount&reverse=true&limit=600";
 const TILE_COLORS = ["#E0401F", "#1C6E53", "#9C2A12", "#0E4434"];
 const MAX_RETRIES = 4;
+const MAX_HOPS = 3;                 // stations tried in a row after the chosen one fails
+const STALL_MS = 20000;             // stuck "connecting" this long counts as a failure
 const LIVE_EDGE_AFTER_MS = 30000;
 
 const REGIONS = [
@@ -119,6 +121,14 @@ const state = {
   error: null,
   retries: 0,
   pausedAt: 0,
+  everPlayed: false,   // the current station produced sound at least once
+  waitingNet: false,   // offline: reconnect when the network returns
+  hops: 0,
+  tried: new Set(),
+  notice: null,        // "X tidak bisa diputar. Pindah ke Y."
+  song: null,          // song title from the Gelombang server
+  sync: store.get("sync", null),   // { code, base, at, err }
+  usage: store.get("usage", { day: "", dayBytes: 0, month: "", monthBytes: 0 }),
 };
 const byId = (id) => state.stations.find((s) => s.id === id);
 const current = () => state.queue[state.index] || null;
@@ -324,10 +334,11 @@ function renderPlayer() {
   if (!s) return;
   bar.classList.toggle("playing", state.playing);
   $("p-art").replaceWith(Object.assign(art(s, 52), { id: "p-art" }));
-  $("p-title").textContent = s.name;
+  // With a song title from the server: title = song, subtitle = station.
+  $("p-title").textContent = state.song || s.name;
   const sub = $("p-sub");
-  sub.textContent = state.error || subtitle(s);
-  sub.classList.toggle("err", !!state.error);
+  sub.textContent = state.error || state.notice || (state.song ? s.name : subtitle(s));
+  sub.classList.toggle("err", !!(state.error || state.notice));
   $("p-state").textContent = state.error ? "Terputus" : state.buffering ? "Menyambung…" : state.playing ? "Mengudara" : "Dijeda";
   const play = $("p-play");
   const [ic, label] = state.error ? ["i-refresh", "Coba sambungkan lagi"] : state.playing ? ["i-pause", "Jeda"] : ["i-play", "Putar"];
@@ -356,6 +367,7 @@ function renderTheme() {
 }
 
 function render() {
+  renderUsage();
   renderChips();
   renderRecents();
   renderList();
@@ -373,6 +385,7 @@ function toggleFav(id) {
   state.favs = state.favs.includes(id) ? state.favs.filter((x) => x !== id) : [id, ...state.favs];
   store.set("favs", state.favs);
   render();
+  queueSync();
 }
 function markPlayed(s) {
   state.recents = [s.id, ...state.recents.filter((x) => x !== s.id)].slice(0, 12);
@@ -394,13 +407,18 @@ function play(s, list) {
   start();
 }
 
-function start() {
+function start(opts = {}) {
   const s = current();
   if (!s) return;
-  clearTimeout(retryTimer);
+  clearTimeout(retryTimer); clearTimeout(stallTimer); clearTimeout(songTimer);
+  if (!opts.fallback) { state.hops = 0; state.tried = new Set(); setNotice(null); }
+  state.tried.add(s.id);
   state.error = null; state.retries = 0; state.pausedAt = 0; state.buffering = true;
+  state.everPlayed = false; state.waitingNet = false; state.song = null;
   const a = audio();
+  countUsage();
   a.src = s.url;
+  lastPos = 0;
   a.play().catch(onPlayFailed);
   markPlayed(s);
   updateMediaSession();
@@ -424,24 +442,301 @@ function previous() { if (state.index > 0) { state.index--; start(); } }
 
 function bindAudio() {
   const a = audio();
-  a.addEventListener("playing", () => { state.playing = true; state.buffering = false; state.error = null; state.retries = 0; render(); setPlaybackState(); });
-  a.addEventListener("pause", () => { state.playing = false; state.pausedAt = Date.now(); render(); setPlaybackState(); });
-  a.addEventListener("waiting", () => { state.buffering = true; render(); });
-  a.addEventListener("stalled", () => { if (!a.paused) { state.buffering = true; render(); } });
-  a.addEventListener("error", () => {
-    if (!current() || !a.getAttribute("src")) return;
-    // Mobile data drops often on the road: retry with backoff before showing an error.
-    if (state.retries < MAX_RETRIES) {
-      const delay = 2000 * 2 ** state.retries++;
-      state.buffering = true; render();
-      clearTimeout(retryTimer);
-      retryTimer = setTimeout(() => { a.src = current().url; a.play().catch(onPlayFailed); }, delay);
-      return;
-    }
-    state.buffering = false; state.playing = false;
-    state.error = navigator.onLine ? "Stasiun ini sedang tidak bisa diputar. Coba stasiun lain." : "Sinyal terputus. Ketuk tombol ulang saat internet kembali.";
-    render();
+  a.addEventListener("playing", () => {
+    clearTimeout(stallTimer);
+    state.playing = true; state.buffering = false; state.error = null; state.retries = 0; state.everPlayed = true; state.waitingNet = false;
+    render(); setPlaybackState(); updateMediaSession();
+    scheduleSong(1500);
   });
+  a.addEventListener("pause", () => { countUsage(); clearTimeout(songTimer); state.playing = false; state.pausedAt = Date.now(); render(); setPlaybackState(); });
+  a.addEventListener("waiting", () => { state.buffering = true; watchStall(); render(); });
+  a.addEventListener("stalled", () => { if (!a.paused) { state.buffering = true; watchStall(); render(); } });
+  a.addEventListener("error", () => { if (current() && a.getAttribute("src")) handleFailure(); });
+}
+
+/* Some streams hang without ever firing "error"; treat a long silent "connecting" as a failure. */
+let stallTimer = null;
+function watchStall() {
+  clearTimeout(stallTimer);
+  stallTimer = setTimeout(() => { if (state.buffering && !audio().paused) handleFailure(); }, STALL_MS);
+}
+
+function reconnect() {
+  const s = current();
+  if (!s) return;
+  const a = audio();
+  countUsage();
+  a.src = s.url;
+  lastPos = 0;
+  a.play().catch(onPlayFailed);
+}
+
+/**
+ * Offline: wait for the network and resume by itself.
+ * Dropped while playing: retry with backoff (2, 4, 8, 16 s), since that is usually the signal.
+ * Never started: the station is probably down, so after one retry move to a similar station.
+ */
+function handleFailure() {
+  const s = current();
+  if (!s) return;
+  clearTimeout(retryTimer); clearTimeout(stallTimer);
+  if (!navigator.onLine) {
+    state.waitingNet = true; state.buffering = false; state.playing = false;
+    state.error = "Sinyal terputus. Gelombang menyambung lagi sendiri saat internet kembali.";
+    render();
+    return;
+  }
+  const limit = state.everPlayed ? MAX_RETRIES : 1;
+  if (state.retries < limit) {
+    const delay = 2000 * 2 ** state.retries++;
+    state.buffering = true; render();
+    retryTimer = setTimeout(reconnect, delay);
+    return;
+  }
+  if (switchToAlternative(s)) return;
+  state.buffering = false; state.playing = false;
+  state.error = "Stasiun ini sedang tidak bisa diputar. Coba stasiun lain.";
+  render();
+}
+
+/** A station sharing the first genre (then the region) that has not failed yet, most popular first. */
+function alternativeTo(s) {
+  const g = s.genres[0];
+  const score = (x) => (g && x.genres.includes(g) ? 2 : 0) + (s.region !== "NASIONAL" && x.region === s.region ? 1 : 0);
+  let best = null, bestScore = -1;
+  for (const x of state.stations) {
+    if (state.tried.has(x.id)) continue;
+    const sc = score(x);
+    if (sc > bestScore) { best = x; bestScore = sc; if (sc === 3) break; }
+  }
+  return best;
+}
+
+function switchToAlternative(s) {
+  if (state.hops >= MAX_HOPS) return false;
+  const alt = alternativeTo(s);
+  if (!alt) return false;
+  state.hops++;
+  state.queue.splice(state.index + 1, 0, alt);
+  state.index++;
+  const g = s.genres.find((x) => alt.genres.includes(x));
+  setNotice(`${s.name} tidak bisa diputar. Pindah ke ${alt.name}${g ? `, sesama ${genreLabel[g]}` : ""}.`);
+  start({ fallback: true });
+  return true;
+}
+
+let noticeTimer = null;
+function setNotice(text) {
+  clearTimeout(noticeTimer);
+  state.notice = text;
+  if (text) {
+    $("announce").textContent = text;
+    noticeTimer = setTimeout(() => { state.notice = null; renderPlayer(); }, 12000);
+  }
+}
+
+/* ---------- Song titles (needs the Gelombang server) ---------- */
+let songTimer = null;
+function scheduleSong(delay) { clearTimeout(songTimer); songTimer = setTimeout(fetchSong, delay); }
+async function fetchSong() {
+  const s = current(), api = apiBase();
+  if (!s || !api || !state.playing || s.hls) return;
+  try {
+    const r = await fetch(`${api}/api/now?url=${encodeURIComponent(s.url)}`);
+    if (r.ok) {
+      const title = (await r.json()).title || null;
+      if (current() === s && title !== state.song) { state.song = title; renderPlayer(); updateMediaSession(); }
+    }
+  } catch { /* server unreachable: keep showing the station */ }
+  // Fewer checks while the screen is off; the lock screen still gets the new title.
+  if (current() === s && state.playing) scheduleSong(document.hidden ? 45000 : 20000);
+}
+
+/* ---------- Data usage (estimate: bitrate x time actually played) ---------- */
+let lastPos = null;
+function countUsage() {
+  const a = audio(), s = current();
+  const pos = a.currentTime || 0;
+  if (s && lastPos != null && pos > lastPos && pos - lastPos < 3600) {
+    const bytes = ((s.bitrate || 128) * 1000 / 8) * (pos - lastPos);
+    const day = new Date().toLocaleDateString("sv"); // YYYY-MM-DD in local time
+    const u = state.usage;
+    if (u.month !== day.slice(0, 7)) { u.month = day.slice(0, 7); u.monthBytes = 0; }
+    if (u.day !== day) { u.day = day; u.dayBytes = 0; }
+    u.dayBytes += bytes; u.monthBytes += bytes;
+    store.set("usage", u);
+    renderUsage();
+  }
+  lastPos = pos;
+}
+function fmtBytes(b) {
+  const mb = b / 1048576;
+  if (mb < 1) return "di bawah 1 MB";
+  if (mb < 1000) return `${Math.round(mb)} MB`;
+  return `${(mb / 1024).toFixed(1).replace(".", ",")} GB`;
+}
+function renderUsage() {
+  const u = state.usage, day = new Date().toLocaleDateString("sv");
+  const today = u.day === day ? u.dayBytes : 0, month = u.month === day.slice(0, 7) ? u.monthBytes : 0;
+  const box = $("usage");
+  box.hidden = month < 1;
+  if (box.hidden) return;
+  $("usage-day").textContent = fmtBytes(today);
+  $("usage-month").textContent = fmtBytes(month);
+}
+
+/* ---------- Gelombang server (song titles and favourite sync) ---------- */
+// On the VPS the server answers on the same address; elsewhere (GitHub Pages) the listener fills it in.
+function apiBase() {
+  const saved = store.get("api", "");
+  if (saved) return saved;
+  return /github\.io$|^localhost$|^127\./.test(location.hostname) ? "" : location.origin;
+}
+async function api(path, opts = {}) {
+  const base = apiBase();
+  if (!base) throw new Error("no-server");
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), 10000);
+  try {
+    const r = await fetch(base + path, { ...opts, signal: ctl.signal,
+      headers: opts.body ? { "Content-Type": "application/json" } : undefined });
+    if (r.status === 404) throw new Error("not-found");
+    if (!r.ok) throw new Error("http");
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+
+/* ---------- Favourite sync ---------- */
+/**
+ * Three-way merge against what both sides last agreed on: hearts added here are kept,
+ * hearts removed here are dropped, and everything else follows the other devices.
+ */
+function mergeFavs(base, local, remote) {
+  const added = local.filter((x) => !base.includes(x));
+  const removed = new Set(base.filter((x) => !local.includes(x)));
+  return [...added, ...remote.filter((x) => !added.includes(x) && !removed.has(x))];
+}
+const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+function saveSync() { store.set("sync", state.sync); }
+
+let syncing = null, syncTimer = null;
+function queueSync() { clearTimeout(syncTimer); if (state.sync) syncTimer = setTimeout(syncNow, 1500); }
+function syncNow() {
+  if (!state.sync || !apiBase()) return Promise.resolve();
+  if (syncing) return syncing.then(() => syncNow());
+  syncing = (async () => {
+    const sync = state.sync;
+    try {
+      const remote = await api(`/api/sync/${sync.code}`);
+      let favs = mergeFavs(sync.base || [], state.favs, remote.favs);
+      if (!sameList(favs, remote.favs)) favs = (await api(`/api/sync/${sync.code}`, { method: "PUT", body: JSON.stringify({ favs }) })).favs;
+      if (state.sync !== sync) return;
+      if (!sameList(favs, state.favs)) { state.favs = favs; store.set("favs", favs); render(); }
+      Object.assign(sync, { base: favs, at: Date.now(), err: null });
+    } catch (e) {
+      if (state.sync !== sync) return;
+      sync.err = e.message === "not-found" ? "Kode ini tidak ada lagi di server. Buat kode baru atau masukkan kode lain."
+        : "Server Gelombang tidak bisa dihubungi. Favorit disinkronkan lagi nanti.";
+    }
+    saveSync();
+    renderSync();
+  })().finally(() => { syncing = null; });
+  return syncing;
+}
+
+async function createCode() {
+  const data = await api("/api/sync", { method: "POST", body: JSON.stringify({ favs: state.favs }) });
+  state.sync = { code: data.code, base: data.favs, at: Date.now(), err: null };
+  saveSync();
+}
+async function joinCode(raw) {
+  const code = raw.toUpperCase().replace(/[^0-9A-Z]/g, "");
+  if (code.length !== 10) throw new Error("format");
+  const pretty = code.slice(0, 5) + "-" + code.slice(5);
+  await api(`/api/sync/${pretty}`);
+  // Empty base: favourites on this device and on the code are combined, nothing is lost.
+  state.sync = { code: pretty, base: [], at: 0, err: null };
+  saveSync();
+  await syncNow();
+}
+
+let syncMsg = "";
+function renderSync() {
+  const body = $("sync-body");
+  if (!body || !$("sync").open) return;
+  const field = (id, label, attrs) => el("div", { class: "field" }, el("label", { for: id }, label), el("input", { id, ...attrs }));
+  const msg = el("p", { class: "dlg-msg", role: "status" }, syncMsg);
+  const say = (t) => { syncMsg = t; msg.textContent = t; };
+  const busy = (btn, fn) => async () => {
+    btn.disabled = true; say("");
+    try { await fn(); } catch (e) { say(errorText(e)); }
+    btn.disabled = false;
+    renderSync();
+  };
+  const kids = [];
+  const base = apiBase();
+
+  if (!base) {
+    kids.push(el("p", {}, "Sinkron Favorit dan judul lagu butuh server Gelombang di VPS Anda. Isi alamatnya di bawah ini."));
+  } else if (!state.sync) {
+    kids.push(el("p", {}, "Satu kode membuat Favorit di HP, laptop, dan aplikasi Android Gelombang selalu sama. Tidak perlu akun."));
+    const make = el("button", { type: "button", class: "btn" }, "Buat kode baru");
+    make.addEventListener("click", busy(make, createCode));
+    kids.push(make);
+    kids.push(el("h3", {}, "Sudah punya kode dari perangkat lain?"));
+    const join = el("button", { type: "button", class: "btn outline" }, "Sambungkan");
+    kids.push(el("div", { class: "inline-form" },
+      field("sync-code", "Kode sinkron", { type: "text", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", placeholder: "mis. K7Q2M-9XAPB", maxlength: "13" }),
+      join));
+    join.addEventListener("click", busy(join, () => joinCode($("sync-code").value)));
+  } else {
+    const s = state.sync;
+    kids.push(el("p", {}, "Kode sinkron perangkat ini. Masukkan kode yang sama di perangkat lain."));
+    const copy = el("button", { type: "button", class: "btn outline" }, "Salin kode");
+    copy.addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(s.code); say("Kode disalin."); } catch { say("Salin manual: " + s.code); }
+    });
+    kids.push(el("div", { class: "code-row" }, el("span", { class: "code" }, s.code), copy));
+    const when = s.at ? new Date(s.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }) : null;
+    kids.push(el("p", { class: s.err ? "dlg-err" : "dlg-ok" }, s.err || (when ? `Tersinkron pukul ${when}, ${state.favs.length} favorit.` : "Belum tersinkron.")));
+    const now = el("button", { type: "button", class: "btn" }, icon("i-sync"), "Sinkronkan sekarang");
+    now.addEventListener("click", busy(now, syncNow));
+    const leave = el("button", { type: "button", class: "btn outline" }, "Putuskan perangkat ini");
+    leave.addEventListener("click", () => { state.sync = null; saveSync(); say(""); renderSync(); });
+    kids.push(el("div", { class: "btn-row" }, now, leave));
+    kids.push(el("p", { class: "small" }, "Siapa pun yang tahu kode ini bisa melihat dan mengubah daftar Favorit Anda. Favorit Anda di perangkat ini tetap tersimpan setelah diputuskan."));
+  }
+  kids.push(msg);
+
+  const save = el("button", { type: "button", class: "btn outline" }, "Simpan");
+  const server = el("details", { class: "server", open: !base },
+    el("summary", {}, "Server Gelombang"),
+    el("div", { class: "inline-form" },
+      field("api-url", "Alamat server", { type: "url", inputmode: "url", autocomplete: "off", spellcheck: "false", placeholder: "https://radio.domainmu.com", value: store.get("api", "") || base }),
+      save),
+    el("p", { class: "small" }, "Alamat VPS tempat layanan Gelombang dipasang. Dipakai untuk sinkron Favorit dan judul lagu."));
+  save.addEventListener("click", busy(save, async () => {
+    const v = $("api-url").value.trim().replace(/\/+$/, "");
+    if (v && !/^https:\/\/[^\s/]+/.test(v)) throw new Error("https");
+    if (v) {
+      const r = await fetch(v + "/api/health").then((x) => x.json()).catch(() => null);
+      if (!r || !r.ok) throw new Error("server");
+    }
+    store.set("api", v);
+    say(v ? "Server tersimpan." : "");
+    if (state.sync) await syncNow();
+  }));
+  kids.push(server);
+  body.replaceChildren(...kids);
+}
+function errorText(e) {
+  return {
+    "not-found": "Kode tidak ditemukan. Periksa lagi kodenya.",
+    format: "Kode terdiri dari 10 huruf dan angka, mis. K7Q2M-9XAPB.",
+    https: "Alamat harus diawali https://",
+    server: "Server tidak menjawab di alamat itu. Periksa alamatnya, atau pastikan layanan Gelombang sudah berjalan di VPS.",
+    "no-server": "Isi alamat server Gelombang dulu.",
+  }[e && e.message] || "Server Gelombang tidak bisa dihubungi. Coba lagi sebentar lagi.";
 }
 
 /* Lock screen, Control Center, CarPlay "Now Playing" and steering-wheel buttons. */
@@ -451,7 +746,8 @@ function updateMediaSession() {
   if (!s) return;
   const artwork = [{ src: new URL("icons/icon-512.png", location.href).href, sizes: "512x512", type: "image/png" }];
   if (s.logo) artwork.unshift({ src: s.logo, sizes: "256x256" });
-  navigator.mediaSession.metadata = new MediaMetadata({ title: s.name, artist: subtitle(s), album: "Gelombang", artwork });
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: state.song || s.name, artist: state.song ? s.name : subtitle(s), album: "Gelombang", artwork });
 }
 function setPlaybackState() {
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = state.playing ? "playing" : "paused";
@@ -506,7 +802,23 @@ function init() {
   ["regions", "genres", "carousel"].forEach((id) => sideScroll($(id)));
   window.addEventListener("resize", () => ["regions", "genres", "carousel"].forEach((id) => edges($(id))));
 
-  window.addEventListener("online", () => { if (state.catalog.kind === "failed" || state.fromCache) loadCatalog(); });
+  window.addEventListener("online", () => {
+    if (state.catalog.kind === "failed" || state.fromCache) loadCatalog();
+    if (state.waitingNet) { state.waitingNet = false; state.error = null; state.retries = 0; state.buffering = true; render(); reconnect(); }
+    syncNow();
+  });
+  document.addEventListener("visibilitychange", () => {
+    countUsage();
+    if (!document.hidden) { syncNow(); if (state.playing) scheduleSong(500); }
+  });
+  window.addEventListener("pagehide", countUsage);
+  setInterval(countUsage, 15000);
+
+  const dlg = $("sync");
+  $("sync-open").addEventListener("click", () => { syncMsg = ""; dlg.showModal(); renderSync(); if (state.sync) syncNow(); });
+  $("sync-close").addEventListener("click", () => dlg.close());
+  dlg.addEventListener("click", (e) => { if (e.target === dlg) dlg.close(); });
+  syncNow();
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     navigator.serviceWorker.register("sw.js").catch(() => {});

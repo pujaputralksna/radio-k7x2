@@ -16,8 +16,8 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="preload" href="fonts/jakarta.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=4">
-  <script src="app.js?v=4" defer></script>
+  <link rel="stylesheet" href="styles.css?v=5">
+  <script src="app.js?v=5" defer></script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -38,6 +38,7 @@
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></symbol>
       <symbol id="i-theme" viewBox="0 0 24 24"><path d="M20 15.31L23.31 12 20 8.69V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69zM12 18V6c3.31 0 6 2.69 6 6s-2.69 6-6 6z"/></symbol>
       <symbol id="i-close" viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></symbol>
+      <symbol id="i-sync" viewBox="0 0 24 24"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></symbol>
       <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 2l-4 4h3v9h2V6h3l-4-4zm-7 9v11h14V11h-3v2h1v7H7v-7h1v-2H5z"/></symbol>
     </defs>
   </svg>
@@ -53,6 +54,9 @@
       <h1>Gelombang</h1>
       <p id="tagline">Radio Indonesia di iPhone dan Android</p>
     </div>
+    <button id="sync-open" class="icon-btn" type="button" aria-label="Sinkronkan favorit" aria-haspopup="dialog">
+      <svg aria-hidden="true"><use href="#i-sync"/></svg>
+    </button>
     <button id="theme" class="icon-btn" type="button" aria-label="Tema: ikuti sistem. Ketuk untuk mengganti">
       <svg aria-hidden="true"><use href="#i-theme"/></svg>
     </button>
@@ -89,6 +93,10 @@
         <svg aria-hidden="true"><use href="#i-close"/></svg>Reset filter
       </button>
     </div>
+    <p class="usage" id="usage" hidden>
+      Kuota terpakai hari ini <strong id="usage-day"></strong>, bulan ini <strong id="usage-month"></strong>
+      <span class="hint">(perkiraan dari bitrate dan lama mendengar)</span>
+    </p>
     <p class="row-label" id="lbl-region">Wilayah</p>
     <div class="chips scroll" id="regions" role="group" aria-labelledby="lbl-region"></div>
     <p class="row-label" id="lbl-genre">Genre</p>
@@ -113,7 +121,7 @@
     <h2>Di mobil</h2>
     <p>
       Putar stasiun di iPhone lalu sambungkan ke mobil lewat CarPlay atau Bluetooth: suara keluar di speaker mobil,
-      dan tombol putar, jeda, serta lagu berikutnya di setir atau di layar <em>Now Playing</em> mengendalikan Gelombang.
+      dan tombol putar, jeda, serta stasiun berikutnya di setir atau di layar <em>Now Playing</em> mengendalikan Gelombang.
       Daftar stasiun hanya bisa dibuka di iPhone, karena Apple tidak mengizinkan aplikasi web tampil di menu CarPlay.
     </p>
     <p class="small">
@@ -141,6 +149,15 @@
     </div>
   </section>
 
+  <dialog id="sync" class="dlg" aria-labelledby="sync-title">
+    <div class="dlg-head">
+      <h2 id="sync-title">Sinkronkan Favorit</h2>
+      <button id="sync-close" class="icon-btn" type="button" aria-label="Tutup"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <div id="sync-body"></div>
+  </dialog>
+
+  <p id="announce" class="sr-only" aria-live="polite"></p>
   <audio id="audio" preload="none"></audio>
 </body>
 </html>
